@@ -35,16 +35,22 @@ def summarize_results(scored: pd.DataFrame, chargebacks: pd.DataFrame) -> pd.Dat
             total_amount_usd=("amount_usd", "sum"),
             avg_amount_usd=("amount_usd", "mean"),
         )
-        .sort_values("risk_label")
     )
+    # Show buckets in business order (high first), not alphabetical order.
+    summary["risk_label"] = pd.Categorical(summary["risk_label"], ["high", "medium", "low"], ordered=True)
+    summary = summary.sort_values("risk_label")
 
-    known_fraud = scored.merge(chargebacks[["transaction_id"]], on="transaction_id", how="left", indicator=True)
+    known_fraud = scored.merge(
+        chargebacks[["transaction_id", "loss_amount_usd"]], on="transaction_id", how="left", indicator=True
+    )
     known_fraud["is_chargeback"] = (known_fraud["_merge"] == "both").astype(int)
+    known_fraud["loss_amount_usd"] = known_fraud["loss_amount_usd"].fillna(0)
 
     fraud_by_label = (
         known_fraud.groupby("risk_label", as_index=False)
         .agg(
-            chargebacks=("is_chargeback", "sum")
+            chargebacks=("is_chargeback", "sum"),
+            fraud_loss_usd=("loss_amount_usd", "sum"),
         )
     )
 
